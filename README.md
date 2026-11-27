@@ -14,6 +14,10 @@ A Raspberry Pi Zero 2 W runs a local web dashboard. A Raspberry Pi Pico handles 
 | Diagnostics | Check the network and fan, inspect Pico status, and enable detailed event logging for troubleshooting. |
 | Pico firmware | Check GitHub from the dashboard and transfer a newer `main.py` from the Pi to the Pico over UART. |
 
+## Try the interactive simulation
+
+[Open the Truck Garage phone and door demo](https://rlf62.github.io/garage-door-controller/demo/). Press the controls on the simulated phone to watch the door open, close, stop, vent, and toggle its light. The setup panel also demonstrates auto close and hot-day venting. All data and actions stay in the browser; no command reaches a real door.
+
 ## Documentation
 
 - [Installation, wiring, and first startup](docs/installation.md)
