@@ -16,27 +16,27 @@
     $('auto-vent-button').textContent = `AUTO VENT ${state.autoVent ? 'ON' : 'OFF'}`;
     $('auto-vent-button').classList.toggle('off', !state.autoVent);
     $('auto-vent-enabled').checked = state.autoVent;
-    $('temperature').textContent = `${state.temperature}�F`;
+    $('temperature').textContent = `${state.temperature}°F`;
     $('humidity').textContent = `${state.humidity}%`;
     $('fan').textContent = state.fan ? 'RUNNING' : 'OFF';
     $('vent-readout').textContent = `${ventPosition()}% closed`;
-    $('threshold-readout').textContent = `${$('threshold').value}�F`;
+    $('threshold-readout').textContent = `${$('threshold').value}°F`;
   }
 
   function move(destination, name) {
     if (state.motion) {
       state.destination = state.position;
       state.motion = '';
-      label(`Door stopped at ${Math.round(state.position)}% � ${formatTime()}`);
+      label(`Door stopped at ${Math.round(state.position)}% · ${formatTime()}`);
       render();
       return;
     }
     state.destination = destination;
     if (Math.abs(state.position - destination) < 0.6) {
-      label(`Door already ${name.toLowerCase()} � ${formatTime()}`);
+      label(`Door already ${name.toLowerCase()} · ${formatTime()}`);
     } else {
       state.motion = destination > state.position ? 'CLOSING' : 'OPENING';
-      label(`${name} requested � ${formatTime()}`);
+      label(`${name} requested · ${formatTime()}`);
     }
     render();
   }
@@ -50,7 +50,7 @@
       if (Math.abs(delta) <= step) {
         state.position = state.destination;
         state.motion = '';
-        label(`Door ${state.position === 100 ? 'closed' : state.position === 0 ? 'open' : 'vented'} � ${formatTime()}`);
+        label(`Door ${state.position === 100 ? 'closed' : state.position === 0 ? 'open' : 'vented'} · ${formatTime()}`);
       } else state.position += Math.sign(delta) * step;
       render();
     }
@@ -61,7 +61,7 @@
     const command = button.dataset.command;
     if (command === 'light') {
       state.light = !state.light;
-      label(`Light ${state.light ? 'on' : 'off'} � ${formatTime()}`);
+      label(`Light ${state.light ? 'on' : 'off'} · ${formatTime()}`);
       render();
       return;
     }
@@ -69,7 +69,7 @@
   }));
   $('auto-vent-button').addEventListener('click', () => {
     state.autoVent = !state.autoVent;
-    label(`Auto Vent ${state.autoVent ? 'enabled' : 'disabled'} � ${formatTime()}`);
+    label(`Auto Vent ${state.autoVent ? 'enabled' : 'disabled'} · ${formatTime()}`);
     render();
   });
   $('auto-vent-enabled').addEventListener('change', (event) => { state.autoVent = event.target.checked; render(); });
@@ -80,7 +80,7 @@
     if (!state.autoVent) {
       $('scenario-result').textContent = 'Hot day simulated. Auto Vent is off, so the door stays where it is.';
     } else {
-      $('scenario-result').textContent = `Hot day simulated at ${state.temperature}�F. Auto Vent moves the door to ${ventPosition()}% closed.`;
+      $('scenario-result').textContent = `Hot day simulated at ${state.temperature}°F. Auto Vent moves the door to ${ventPosition()}% closed.`;
       state.motion = '';
       move(ventPosition(), 'AUTO VENT');
     }
@@ -113,4 +113,3 @@
   render();
   requestAnimationFrame(tick);
 })();
-

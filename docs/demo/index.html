@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111a28">
-  <title>Truck Garage � Interactive Simulation</title>
+  <title>Truck Garage · Interactive Simulation</title>
   <link rel="stylesheet" href="./style.css">
   <script src="./demo.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <div class="brand"><span class="brand-icon" aria-hidden="true"></span><div><strong>Truck Garage</strong><small>Interactive simulation � Pink Panther theme</small></div></div>
-    <a href="https://github.com/RLF62/garage-door-controller">Project on GitHub ?</a>
+    <div class="brand"><span class="brand-icon" aria-hidden="true">⌂</span><div><strong>Truck Garage</strong><small>Interactive simulation · Pink Panther theme</small></div></div>
+    <a href="https://github.com/RLF62/garage-door-controller">Project on GitHub ↗</a>
   </header>
   <main>
     <section class="intro">
@@ -20,23 +20,22 @@
     </section>
     <nav aria-label="Demo sections"><a href="#dashboard">Dashboard</a><a href="#settings">Setup & automation</a><a href="#about">About this demo</a></nav>
     <section id="dashboard" class="card dashboard">
-      <div class="section-heading"><div><p class="eyebrow">TRUCK GARAGE</p><h2>Door dashboard</h2></div><span class="demo-badge">? SIMULATION</span></div>
+      <div class="section-heading"><div><p class="eyebrow">TRUCK GARAGE</p><h2>Door dashboard</h2></div><span class="demo-badge">● SIMULATION</span></div>
       <div class="scene-layout"><div class="door-stage" aria-label="Animated garage door">
         <div class="garage-interior"><div class="sky"></div><div class="horizon"></div><div class="sun"></div><div class="panther-scene" aria-hidden="true"><svg viewBox="0 0 280 230" role="presentation"><path fill="#ef7aae" d="M70 191c-21-12-23-37-9-54 10-12 26-18 45-16l-7-37c-2-11 5-15 12-8l27 31c17-4 35-4 49 1l28-30c9-8 15-2 11 9l-9 38c15 12 23 31 20 50-4 27-28 42-65 42-10 0-22-2-31-7-20 9-50 5-71-19Z"/><path fill="#f8a8ca" d="M91 142c18-10 31-10 45-5 20-9 47-5 66 5-4 26-25 45-57 46-30 1-51-14-54-46Z"/><ellipse cx="112" cy="142" rx="8" ry="11" fill="#1b2430"/><ellipse cx="176" cy="142" rx="8" ry="11" fill="#1b2430"/><path d="M132 160q12 11 24 0m-61 11-33 2m32 7-30 9m124-18 32 3m-32 6 30 10" stroke="#5e3452" stroke-width="3" fill="none" stroke-linecap="round"/><path fill="#4c3048" d="m141 152 8-1-4 7Z"/><path fill="none" stroke="#ef7aae" stroke-width="15" stroke-linecap="round" d="M79 182C26 204 27 153 48 143"/></svg><span>Pink Panther's Truck Garage</span></div><div class="floor"></div></div>
         <div class="door-panels" id="door-panels" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div></div>
         <div class="garage-frame" aria-hidden="true"></div>
         <div class="stage-light" id="stage-light" aria-hidden="true"></div>
       </div>
-      <div class="phone"><div class="phone-speaker" aria-hidden="true"></div><div class="phone-screen"><div class="phone-heading"><small>TRUCK GARAGE � DEMO</small><strong>Garage control</strong></div><div class="status-grid"><div class="status"><small>Door</small><strong id="door-state" aria-live="polite">CLOSED</strong><span id="position">100% closed</span></div><div class="status"><small>Pico</small><strong class="online">ONLINE</strong><span id="pico-age">Updated just now</span></div></div>
-      <div class="sensor-grid"><div><small>??? Temperature</small><strong id="temperature">78�F</strong></div><div><small>?? Humidity</small><strong id="humidity">46%</strong></div><div><small>?? Wi-Fi</small><strong>84% � -57 dBm</strong><span>Demo network</span></div><div><small>CPU Fan</small><strong id="fan">OFF</strong><span id="cpu-temp">116�F Pi CPU</span></div><div><small>Light</small><strong id="light-state"><i class="led"></i> OFF</strong></div></div>
+      <div class="phone"><div class="phone-speaker" aria-hidden="true"></div><div class="phone-screen"><div class="phone-heading"><small>TRUCK GARAGE · DEMO</small><strong>Garage control</strong></div><div class="status-grid"><div class="status"><small>Door</small><strong id="door-state" aria-live="polite">CLOSED</strong><span id="position">100% closed</span></div><div class="status"><small>Pico</small><strong class="online">ONLINE</strong><span id="pico-age">Updated just now</span></div></div>
+      <div class="sensor-grid"><div><small>🌡️ Temperature</small><strong id="temperature">78°F</strong></div><div><small>💧 Humidity</small><strong id="humidity">46%</strong></div><div><small>📶 Wi-Fi</small><strong>84% · −57 dBm</strong><span>Demo network</span></div><div><small>CPU Fan</small><strong id="fan">OFF</strong><span id="cpu-temp">116°F Pi CPU</span></div><div><small>Light</small><strong id="light-state"><i class="led"></i> OFF</strong></div></div>
       <div class="commands" aria-label="Simulated door controls"><button type="button" data-command="open">Open</button><button type="button" data-command="close">Close</button><button type="button" data-command="light">Light</button><button type="button" data-command="vent">Vent</button><button type="button" id="auto-vent-button" class="auto-vent">AUTO VENT ON</button></div>
       <p id="last-command" class="last-command" role="status">Last command: none</p>
       </div><div class="phone-home" aria-hidden="true"></div></div></div>
       <p class="hint">Position follows the real controller's scale: <b>100% closed</b>, <b>0% open</b>. Press Open, Close, or Vent while moving to stop the simulated door.</p>
     </section>
-    <section id="settings" class="card settings"><p class="eyebrow">SIMULATED SETTINGS</p><h2>Setup & automation</h2><p>Change these controls to see what the real Door Setup and Automation pages configure.</p><div class="setting-grid"><label>Vent position <span id="vent-readout">86% closed</span><input id="vent-position" type="range" min="50" max="95" value="86"></label><label>Auto close time <input id="auto-close-time" type="time" value="19:00"></label><label class="checkbox"><input id="auto-close-enabled" type="checkbox" checked> Daily auto close enabled</label><label class="checkbox"><input id="auto-vent-enabled" type="checkbox" checked> Temperature auto vent enabled</label><label>Vent when outside temperature reaches <span id="threshold-readout">100�F</span><input id="threshold" type="range" min="80" max="120" value="100"></label></div><div class="scenarios"><button id="try-hot" type="button">Simulate hot day</button><button id="try-close" type="button">Simulate auto close</button><button id="fan-test" type="button" class="secondary">Test CPU fan</button></div><p id="scenario-result" class="note" role="status">Automation changes affect this demo only.</p></section>
+    <section id="settings" class="card settings"><p class="eyebrow">SIMULATED SETTINGS</p><h2>Setup & automation</h2><p>Change these controls to see what the real Door Setup and Automation pages configure.</p><div class="setting-grid"><label>Vent position <span id="vent-readout">86% closed</span><input id="vent-position" type="range" min="50" max="95" value="86"></label><label>Auto close time <input id="auto-close-time" type="time" value="19:00"></label><label class="checkbox"><input id="auto-close-enabled" type="checkbox" checked> Daily auto close enabled</label><label class="checkbox"><input id="auto-vent-enabled" type="checkbox" checked> Temperature auto vent enabled</label><label>Vent when outside temperature reaches <span id="threshold-readout">100°F</span><input id="threshold" type="range" min="80" max="120" value="100"></label></div><div class="scenarios"><button id="try-hot" type="button">Simulate hot day</button><button id="try-close" type="button">Simulate auto close</button><button id="fan-test" type="button" class="secondary">Test CPU fan</button></div><p id="scenario-result" class="note" role="status">Automation changes affect this demo only.</p></section>
     <section id="about" class="card about"><p class="eyebrow">ABOUT THE DEMO</p><h2>Safe to explore</h2><p>Every control runs in this page only. It never reads the real controller, contacts a Raspberry Pi, sends a notification, or moves a physical door. The illustration is original demo art inspired by the Truck Garage's pink door theme.</p><p>The real project includes LIDAR position sensing, a Pico over UART, calibrated venting, light status, scheduled close, temperature-based auto vent, diagnostics, and optional dual-garage links. See the <a href="https://github.com/RLF62/garage-door-controller">README and installation guide</a> for the actual hardware setup.</p></section>
   </main>
 </body>
 </html>
-
