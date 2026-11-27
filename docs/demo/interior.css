@@ -1,12 +1,15 @@
 /* A simple cutaway garage. The Light button controls the room and ceiling lamp. */
 :root { background: #0b1520; }
 body { background: radial-gradient(circle at 70% -10%, #1b3951 0, transparent 38%), #0b1520; }
+a { color: #9bd2f3; }
+a:hover { color: #d3edff; }
 .brand-icon { background: #508fb9; color: #f7fbff; }
 .eyebrow { color: #a8d7f3; }
 .intro { border-color: #4a7793; background: linear-gradient(115deg, #1e3447, #182634); }
 .demo-badge { color: #9bd9bc; }
 nav a:hover { border-color: #83bee2; }
 .phone-heading small { color: #4d789c; }
+.setting-grid label span { color: #a8d7f3; }
 .setting-grid input[type=range], .setting-grid input[type=checkbox] { accent-color: #56a9e1; }
 .secondary { border-color: #5e90b4; background: #2d5675; }
 .commands button:focus-visible,.scenarios button:focus-visible,.secondary:focus-visible { outline-color: #9bd6fa; }
