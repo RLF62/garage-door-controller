@@ -1,0 +1,113 @@
+/* A simple cutaway garage. The Light button controls the room and ceiling lamp. */
+:root { background: #0b1520; }
+body { background: radial-gradient(circle at 70% -10%, #1b3951 0, transparent 38%), #0b1520; }
+.brand-icon { background: #508fb9; color: #f7fbff; }
+.eyebrow { color: #a8d7f3; }
+.intro { border-color: #4a7793; background: linear-gradient(115deg, #1e3447, #182634); }
+.demo-badge { color: #9bd9bc; }
+nav a:hover { border-color: #83bee2; }
+.phone-heading small { color: #4d789c; }
+.setting-grid input[type=range], .setting-grid input[type=checkbox] { accent-color: #56a9e1; }
+.secondary { border-color: #5e90b4; background: #2d5675; }
+.commands button:focus-visible,.scenarios button:focus-visible,.secondary:focus-visible { outline-color: #9bd6fa; }
+.garage-interior {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #7e8790;
+  transition: background .3s;
+}
+.interior-ceiling {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: 21%;
+  background: linear-gradient(#59616d, #858d96);
+  clip-path: polygon(0 0, 100% 0, 75% 100%, 25% 100%);
+}
+.ceiling-lamp {
+  display: block;
+  position: absolute;
+  left: 44%;
+  top: 38%;
+  width: 12%;
+  height: 18%;
+  border: 3px solid #49515b;
+  border-radius: 45%;
+  background: #88919a;
+  box-shadow: 0 0 0 4px #434b55;
+  transition: background .25s, box-shadow .25s;
+}
+.interior-back-wall {
+  position: absolute;
+  inset: 0 18% 33%;
+  background: linear-gradient(120deg, #79848e, #929ba5 55%, #717d89);
+  border-left: 5px solid #58636e;
+  border-right: 5px solid #58636e;
+}
+.interior-left-wall,.interior-right-wall {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 25%;
+  background: repeating-linear-gradient(0deg, #69747f 0 32px, #737e89 33px 35px);
+}
+.interior-left-wall { left: 0; clip-path: polygon(0 0, 100% 0, 72% 100%, 0 100%); }
+.interior-right-wall { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%, 28% 100%); }
+.storage-shelf {
+  position: absolute;
+  top: 34%;
+  left: 8%;
+  width: 39%;
+  height: 26%;
+  border: 5px solid #495560;
+  border-top-width: 9px;
+  border-bottom-width: 9px;
+  background: linear-gradient(transparent 44%, #495560 45% 54%, transparent 55%);
+  display: flex;
+  align-items: end;
+  justify-content: space-around;
+}
+.storage-shelf span { width: 20%; height: 38%; background: #b98854; border-radius: 2px; }
+.storage-shelf span:nth-child(2) { height: 66%; background: #497994; }
+.storage-shelf span:nth-child(3) { height: 52%; background: #b76553; }
+.workbench {
+  position: absolute;
+  right: 7%;
+  bottom: 11%;
+  width: 35%;
+  height: 19%;
+  background: linear-gradient(#bb9773 0 21%, #4a5965 22%);
+  border: 4px solid #394955;
+  box-shadow: 0 8px 0 #293b47;
+}
+.interior-floor {
+  position: absolute;
+  z-index: 1;
+  inset: 67% 0 0;
+  background: linear-gradient(#6a747b, #474f55);
+  clip-path: polygon(18% 0, 82% 0, 100% 100%, 0 100%);
+}
+.floor-centerline {
+  position: absolute;
+  left: 49%;
+  top: 12%;
+  height: 88%;
+  width: 2%;
+  background: #aeb3b2;
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+}
+.interior-darkness {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: #091420b8;
+  transition: opacity .25s;
+  pointer-events: none;
+}
+.garage-interior.lit .interior-darkness { opacity: 0; }
+.garage-interior.lit .ceiling-lamp {
+  background: #fff3b4;
+  box-shadow: 0 0 16px 8px #fff2ad, 0 0 70px 35px #ffe7a155;
+}
+.garage-interior.lit { background: #aab4bb; }

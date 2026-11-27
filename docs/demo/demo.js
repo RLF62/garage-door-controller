@@ -13,6 +13,7 @@
     $('door-state').textContent = state.motion || (Math.abs(p - ventPosition()) <= 1 && p !== 100 ? 'VENTED' : p >= 99 ? 'CLOSED' : p <= 1 ? 'OPEN' : `${p}%`);
     $('light-state').innerHTML = `<i class="led${state.light ? ' on' : ''}"></i> ${state.light ? 'ON' : 'OFF'}`;
     $('stage-light').classList.toggle('on', state.light);
+    $('garage-interior').classList.toggle('lit', state.light);
     $('auto-vent-button').textContent = `AUTO VENT ${state.autoVent ? 'ON' : 'OFF'}`;
     $('auto-vent-button').classList.toggle('off', !state.autoVent);
     $('auto-vent-enabled').checked = state.autoVent;
