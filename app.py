@@ -13,8 +13,9 @@ from gpiozero import OutputDevice
 from serial_reader import serial_loop
 from fan_control import fan_loop, request_fan_test, get_fan_test_status
 from wifi_manager import enable_hotspot
-import smtplib
-from email.message import EmailMessage
+import urllib.request
+import urllib.parse
+import urllib.error
 
 
 app = Flask(__name__)
@@ -36,7 +37,7 @@ FAN_FILE        = p("fan_status.json")
 
 VENT_CFG_FILE   = p("vent_config.json")
 PICO_OUTBOX_FILE = p("pico_outbox.json")
-NOTIFY_CFG_FILE = p("notify_config.json")
+PUSHOVER_CFG_FILE = p("pushover_config.json")
 NETWORK_STATUS_FILE = p("network_status.json")
 PICO_UPDATE_STATUS_FILE = p("pico_update_status.json")
 PICO_FW_STATUS_FILE = p("pico_fw_status.json")
@@ -55,6 +56,9 @@ DEFAULT_VENT_CONFIG = {
     "light_level_on": 30000,
     "auto_close_time": "19:30",
     "auto_close_enabled": False,
+    "notifications_enabled": True,
+    "notify_auto_close": True,
+    "notify_auto_vent": True,
     "auto_vent_enabled": False,
     "auto_vent_temp_f": 100,
     "auto_vent_start_time": "08:00",
@@ -169,43 +173,6 @@ def read_json(path, default):
     except Exception:
         return default
 
-
-def read_key_value_config(path):
-    try:
-        if not os.path.exists(path):
-            return {}
-        data = {}
-        with open(path, "r") as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    data[k.strip()] = v.strip()
-        return data
-    except Exception:
-        return {}
-
-
-def write_key_value_config(path, data):
-    # Save as KEY=VALUE lines to match your existing notify_config.json file.
-    lines = []
-    for key in [
-        "GARAGE_NAME",
-        "SENDER_EMAIL",
-        "SENDER_APP_PASSWORD",
-        "TEXT_TO",
-        "SMTP_SERVER",
-        "SMTP_PORT",
-    ]:
-        value = str(data.get(key, "")).strip()
-        lines.append(f"{key}={value}")
-
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    os.replace(tmp, path)
 
 def safe_write_json(path, data):
     tmp = path + ".tmp"
@@ -416,35 +383,8 @@ def get_local_ip():
 
 
 def get_garage_name():
-    """
-    Main display name for the controller.
-
-    Primary source: vent_config.json, which is edited on Door Setup.
-    Fallback: notify_config.json GARAGE_NAME, so older installs keep working.
-    """
-    vent_cfg = read_vent_config()
-    name = str(vent_cfg.get("garage_name", "") or "").strip()
-    if name:
-        return name
-
-    notify_cfg = read_key_value_config(NOTIFY_CFG_FILE)
-    name = str(notify_cfg.get("GARAGE_NAME", "") or "").strip()
+    name = str(read_vent_config().get("garage_name", "") or "").strip()
     return name or DEFAULT_VENT_CONFIG["garage_name"]
-
-
-def sync_notify_garage_name(garage_name):
-    """Keep SMS notification name matched to the main garage name without changing other notification settings."""
-    try:
-        name = str(garage_name or "").strip()
-        if not name:
-            return
-        cfg = read_key_value_config(NOTIFY_CFG_FILE)
-        if not cfg:
-            return
-        cfg["GARAGE_NAME"] = name
-        write_key_value_config(NOTIFY_CFG_FILE, cfg)
-    except Exception as e:
-        log(f"Could not sync notification garage name: {e}")
 
 
 def build_second_door_url(second_door_ip: str) -> str:
@@ -591,68 +531,50 @@ def auto_vent_time_allowed(cfg) -> bool:
         return False
         
         
-def send_text_message(message):
-    cfg = read_key_value_config(NOTIFY_CFG_FILE)
-
-    garage_name = cfg.get("GARAGE_NAME", "Garage Controller")
-    sender_email = cfg.get("SENDER_EMAIL", "")
-    sender_password = cfg.get("SENDER_APP_PASSWORD", "")
-    smtp_server = cfg.get("SMTP_SERVER", "smtp.gmail.com")
-    smtp_port = int(cfg.get("SMTP_PORT", "465"))
-
-    recipients_raw = cfg.get("TEXT_TO", "")
-    recipients = [
-        r.strip()
-        for r in recipients_raw.split(",")
-        if r.strip()
-    ]
-
-    if not sender_email:
-        log("Text message skipped: SENDER_EMAIL missing")
+def send_pushover_message(message):
+    cfg = read_json(PUSHOVER_CFG_FILE, {})
+    token = cfg.get("PUSHOVER_APP_TOKEN", "")
+    user = cfg.get("PUSHOVER_USER_KEY", "")
+    if not token or not user:
+        log("Pushover notification skipped: credentials missing")
         return False
-
-    if not sender_password:
-        log("Text message skipped: SENDER_APP_PASSWORD missing")
-        return False
-
-    if not recipients:
-        log("Text message skipped: TEXT_TO missing")
-        return False
-
-    sent_count = 0
-
+    payload = urllib.parse.urlencode({
+        "token": token, "user": user,
+        "title": f"{get_garage_name()} Alert", "message": message
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.pushover.net/1/messages.json", data=payload, method="POST"
+    )
     try:
-        with smtplib.SMTP_SSL(smtp_server, smtp_port) as smtp:
-            smtp.login(sender_email, sender_password)
-
-            for r in recipients:
-                try:
-                    msg = EmailMessage()
-                    msg.set_content(message)
-
-                    # Optional:
-                    # Some carriers display this, some ignore it
-                    msg["Subject"] = "Garage Alert"
-
-                    msg["From"] = f"{garage_name} <{sender_email}>"
-                    msg["To"] = r
-
-                    smtp.send_message(msg)
-
-                    sent_count += 1
-                    log(f"Text message sent to {r}")
-
-                except Exception as e:
-                    log(f"Failed sending text to {r}: {e}")
-
-        log(f"Text notification complete ({sent_count}/{len(recipients)} recipients)")
-        return sent_count > 0
-
+        with urllib.request.urlopen(req, timeout=10) as response:
+            result = json.load(response)
+        if result.get("status") == 1:
+            log("Pushover notification accepted")
+            return True
+        log("Pushover notification rejected by API")
+    except urllib.error.HTTPError as e:
+        log(f"Pushover notification failed: HTTP {e.code}")
     except Exception as e:
-        log(f"SMTP connection failed: {e}")
-        return False
-        
-        
+        log(f"Pushover notification failed: {type(e).__name__}")
+    return False
+
+
+def save_pushover_config(cfg):
+    import tempfile
+    fd, tmp = tempfile.mkstemp(prefix=".pushover-", dir=BASE_DIR)
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump(cfg, f)
+            f.write(chr(10))
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, PUSHOVER_CFG_FILE)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
 def auto_close_loop():
     global _last_autoclose_key
 
@@ -688,12 +610,11 @@ def auto_close_loop():
                 log_button("AUTO_CLOSE", f"CLOSE position={position_pct}")
                 pulse("close")
 
-                notify_cfg = read_key_value_config(NOTIFY_CFG_FILE)
-                garage_name = notify_cfg.get("GARAGE_NAME", "Garage Controller")
-
-                send_text_message(
-                    f"{garage_name}: Garage door auto-closed at {datetime.now().strftime('%I:%M %p')}."
-                )
+                if cfg.get("notifications_enabled", True) and cfg.get("notify_auto_close", True):
+                    garage_name = get_garage_name()
+                    send_pushover_message(
+                        f"{garage_name}: Garage door auto-closed at {datetime.now().strftime('%I:%M %p')}."
+                    )
 
                 try:
                     with open(AUTO_CLOSE_LOG, "a") as f:
@@ -750,12 +671,19 @@ def auto_vent_loop():
                     "AUTO_VENT",
                     f"VENT temp={temp_f}F trigger={trigger_temp}F position={position_pct} vent_target={round(vent_pct, 1)}"
                 )
-                pulse("vent")
+                vent_command_sent = pulse("vent")
                 _last_auto_vent = now
                 log(
                     f"Auto-vent triggered: temp={temp_f}F trigger={trigger_temp}F "
                     f"position={position_pct}% vent_target={round(vent_pct, 1)}%"
                 )
+                if (vent_command_sent and cfg.get("notifications_enabled", True)
+                        and cfg.get("notify_auto_vent", True)):
+                    send_pushover_message(
+                        f"{get_garage_name()}: Garage door auto-vent triggered at "
+                        f"{temp_f:g}F (threshold {trigger_temp:g}F) at "
+                        f"{datetime.now().strftime('%I:%M %p')}."
+                    )
 
         except Exception as e:
             log(f"Auto-vent ERROR: {e}")
@@ -1173,69 +1101,26 @@ def github_update_install():
 # -------------------------------------------------
 @app.route("/notifications", methods=["GET", "POST"])
 def notifications():
-    defaults = {
-        "GARAGE_NAME": get_garage_name(),
-        "SENDER_EMAIL": "",
-        "SENDER_APP_PASSWORD": "",
-        "TEXT_TO": "",
-        "SMTP_SERVER": "smtp.gmail.com",
-        "SMTP_PORT": "465",
-    }
-
-    cfg = defaults.copy()
-    cfg.update(read_key_value_config(NOTIFY_CFG_FILE))
-
-    saved = request.args.get("saved")
-    error = request.args.get("error")
-    test = request.args.get("test")
-
+    cfg = read_json(PUSHOVER_CFG_FILE, {})
     if request.method == "POST":
-        action = (request.form.get("action") or "save").strip().lower()
-
-        new_cfg = {
-            "GARAGE_NAME": (request.form.get("garage_name") or "").strip(),
-            "SENDER_EMAIL": (request.form.get("sender_email") or "").strip(),
-            "SENDER_APP_PASSWORD": (request.form.get("sender_app_password") or "").strip(),
-            "TEXT_TO": (request.form.get("text_to") or "").strip(),
-            "SMTP_SERVER": (request.form.get("smtp_server") or "smtp.gmail.com").strip(),
-            "SMTP_PORT": (request.form.get("smtp_port") or "465").strip(),
-        }
-
-        if not new_cfg["GARAGE_NAME"]:
-            return redirect("/notifications?error=garage")
-        if not new_cfg["SENDER_EMAIL"]:
-            return redirect("/notifications?error=email")
-        if not new_cfg["SENDER_APP_PASSWORD"]:
-            return redirect("/notifications?error=password")
-        if not new_cfg["TEXT_TO"]:
-            return redirect("/notifications?error=recipients")
-        try:
-            port = int(new_cfg["SMTP_PORT"])
-            if port < 1 or port > 65535:
-                raise ValueError()
-        except Exception:
-            return redirect("/notifications?error=port")
-
-        write_key_value_config(NOTIFY_CFG_FILE, new_cfg)
-        log("Notification settings saved")
-
+        action = (request.form.get("action") or "").strip().lower()
         if action == "test":
-            ok = send_text_message("Garage Controller notification test.")
-            return redirect("/notifications?saved=1&test=" + ("sent" if ok else "failed"))
-
+            ok = send_pushover_message("Garage Controller notification test.")
+            return redirect("/notifications?test=" + ("sent" if ok else "failed"))
+        if action != "save":
+            return redirect("/notifications?error=action")
+        token = (request.form.get("pushover_app_token") or "").strip() or cfg.get("PUSHOVER_APP_TOKEN", "")
+        user = (request.form.get("pushover_user_key") or "").strip() or cfg.get("PUSHOVER_USER_KEY", "")
+        if not token or not user or any(c in token + user for c in (chr(13), chr(10))):
+            return redirect("/notifications?error=credentials")
+        save_pushover_config({"PUSHOVER_APP_TOKEN": token, "PUSHOVER_USER_KEY": user})
+        log("Pushover notification settings saved")
         return redirect("/notifications?saved=1")
-
     return render_template(
-        "notifications.html",
-        garage_name=cfg.get("GARAGE_NAME", "Car Garage"),
-        sender_email=cfg.get("SENDER_EMAIL", ""),
-        sender_app_password=cfg.get("SENDER_APP_PASSWORD", ""),
-        text_to=cfg.get("TEXT_TO", ""),
-        smtp_server=cfg.get("SMTP_SERVER", "smtp.gmail.com"),
-        smtp_port=cfg.get("SMTP_PORT", "465"),
-        saved=saved,
-        error=error,
-        test=test,
+        "notifications.html", garage_name=get_garage_name(),
+        configured=bool(cfg.get("PUSHOVER_APP_TOKEN") and cfg.get("PUSHOVER_USER_KEY")),
+        saved=request.args.get("saved"), error=request.args.get("error"),
+        test=request.args.get("test"),
     )
 
 # -------------------------------------------------
@@ -1328,7 +1213,6 @@ def setup():
         new_config["updated"] = time.time()
 
         safe_write_json(VENT_CFG_FILE, new_config)
-        sync_notify_garage_name(garage_name_value)
 
         safe_write_json(PICO_OUTBOX_FILE, {
             "vent_distance": vent_dist,
@@ -1401,6 +1285,9 @@ def automation_setup():
         )
         auto_close_enabled = ("auto_close_enabled" in request.form)
         auto_vent_enabled_value = ("auto_vent_enabled" in request.form)
+        notifications_enabled = ("notifications_enabled" in request.form)
+        notify_auto_close = ("notify_auto_close" in request.form)
+        notify_auto_vent = ("notify_auto_vent" in request.form)
         auto_vent_temp_f = to_int("auto_vent_temp_f", config.get("auto_vent_temp_f", DEFAULT_VENT_CONFIG["auto_vent_temp_f"]))
         auto_vent_start_time = normalize_hhmm(
             get_form("auto_vent_start_time", config.get("auto_vent_start_time", DEFAULT_VENT_CONFIG["auto_vent_start_time"])),
@@ -1430,6 +1317,9 @@ def automation_setup():
         new_config["auto_close_time"] = auto_close_time
         new_config["auto_close_enabled"] = auto_close_enabled
         new_config["auto_vent_enabled"] = auto_vent_enabled_value
+        new_config["notifications_enabled"] = notifications_enabled
+        new_config["notify_auto_close"] = notify_auto_close
+        new_config["notify_auto_vent"] = notify_auto_vent
         new_config["auto_vent_temp_f"] = auto_vent_temp_f
         new_config["auto_vent_start_time"] = auto_vent_start_time
         new_config["auto_vent_stop_time"] = auto_vent_stop_time
@@ -1451,6 +1341,9 @@ def automation_setup():
         auto_close_time=normalize_hhmm(config.get("auto_close_time"), DEFAULT_VENT_CONFIG["auto_close_time"]),
         auto_close_enabled=bool(config.get("auto_close_enabled", False)),
         auto_vent_enabled=bool(config.get("auto_vent_enabled", False)),
+        notifications_enabled=bool(config.get("notifications_enabled", True)),
+        notify_auto_close=bool(config.get("notify_auto_close", True)),
+        notify_auto_vent=bool(config.get("notify_auto_vent", True)),
         auto_vent_temp_f=int(config.get("auto_vent_temp_f", DEFAULT_VENT_CONFIG["auto_vent_temp_f"])),
         auto_vent_start_time=normalize_hhmm(config.get("auto_vent_start_time"), DEFAULT_VENT_CONFIG["auto_vent_start_time"]),
         auto_vent_stop_time=normalize_hhmm(config.get("auto_vent_stop_time"), config.get("auto_close_time", DEFAULT_VENT_CONFIG["auto_vent_stop_time"])),

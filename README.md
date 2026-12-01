@@ -10,6 +10,7 @@ A Raspberry Pi Zero 2 W runs a local web dashboard. A Raspberry Pi Pico handles 
 | --- | --- |
 | Dashboard | Open, close, vent, and toggle the light. See door position, Pico health, temperature, humidity, Wi-Fi, and fan status. |
 | Automation | Schedule a daily close and allow temperature-based venting during a configured time window. |
+| Pushover notifications | Set up private API keys on each Pi; enable Auto Close and Auto Vent alerts independently and send a test from the dashboard. |
 | Two doors | Add a dashboard link to another controller, such as the Car Garage from the Truck Garage. Each controller has its own Pi and Pico. |
 | Diagnostics | Check the network and fan, inspect Pico status, and enable detailed event logging for troubleshooting. |
 | Pico firmware | Check GitHub from the dashboard and transfer a newer `main.py` from the Pi to the Pico over UART. |
@@ -22,6 +23,7 @@ A Raspberry Pi Zero 2 W runs a local web dashboard. A Raspberry Pi Pico handles 
 
 - [Installation, wiring, and first startup](docs/installation.md)
 - [Dashboard, calibration, and automation](docs/operation.md)
+- [Pushover setup and notification options](docs/operation.md#automation-and-notifications)
 - [Show your own vehicle in the dashboard](docs/operation.md#show-your-own-vehicle-behind-the-door)
 - [Pico firmware installation, updates, and recovery](docs/firmware.md)
 - [Architecture, endpoints, and troubleshooting](docs/reference.md)

@@ -90,6 +90,20 @@
         <small>Auto-Vent will not run at or after this time. Set it to match Auto-Close Time if you want venting blocked after nightly close.</small>
       </div>
 
+      <div class="section-title">Pushover Notifications</div>
+      <div class="form-group">
+        <label><input type="checkbox" name="notifications_enabled" {% if notifications_enabled %}checked{% endif %}> Enable Notifications</label>
+        <small>Master switch for automatic alerts. The test button on Notification Settings still works when this is off.</small>
+      </div>
+      <div class="form-group">
+        <label><input type="checkbox" name="notify_auto_close" {% if notify_auto_close %}checked{% endif %}> Notify on Auto-Close</label>
+      </div>
+      <div class="form-group">
+        <label><input type="checkbox" name="notify_auto_vent" {% if notify_auto_vent %}checked{% endif %}> Notify on Auto-Vent</label>
+        <small>Sends when Auto-Vent issues a vent command, subject to the existing temperature, time window, position, and cooldown rules.</small>
+      </div>
+      <div class="form-group"><a href="/notifications">Pushover Notification Settings and Test</a></div>
+
       <div class="button-row">
         <a href="/" class="back-button">← Back to Garage</a>
         <a href="/setup" class="setup-button">Door Setup</a>

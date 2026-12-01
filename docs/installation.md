@@ -37,6 +37,6 @@ Use the [firmware guide](firmware.md#first-install-on-a-blank-pico) for first-ti
 
 ## Local settings and optional networking
 
-Set the router or other ping target for your network on Setup. The application keeps local settings in `vent_config.json`, `notify_config.json`, and `diagnostics_config.json`. Use `deploy/vent_config.example.json` as a reference for starting settings. Save your measured values in Door Setup. Configure notifications through the dashboard. `notify_config.json` uses key-value text and may hold an SMTP app password. Keep it with private backups.
+Set the router or other ping target for your network on Setup. The application keeps local settings in `vent_config.json`, `pushover_config.json`, and `diagnostics_config.json`. Use `deploy/vent_config.example.json` as a reference for starting settings. Save your measured values in Door Setup. Configure Pushover through the Notifications page. Its API token and user key are stored in `pushover_config.json` with owner-only permissions. Back up this file privately and do not commit it.
 
 The optional Wi-Fi roam timer and network watchdog units are included for reference. The roam helper is specific to the source deployment's SSID. Review its SSID, interface, and BSSID settings before adapting it. The watchdog can cycle Wi-Fi and reboot the Pi. Review the permissions and script paths before enabling either optional unit, since they run with elevated privileges. The installer only installs the dashboard unit.

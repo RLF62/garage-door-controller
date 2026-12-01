@@ -14,41 +14,49 @@
   {% endif %}
 
   {% if test == 'sent' %}
-    <div class="banner saved">Test notification sent</div>
+    <div class="banner saved">Pushover accepted the test. Please confirm it arrived on your phone.</div>
   {% elif test == 'failed' %}
-    <div class="banner error">Test notification failed. Check email, app password, recipients, and SMTP settings.</div>
+    <div class="banner error">Pushover test failed. Check the keys and garage log.</div>
   {% endif %}
 
   {% if error %}
     <div class="banner error">Please check the highlighted setting and try again.</div>
   {% endif %}
 
-  <form method="POST" class="card">
-    <label for="garage_name">Garage Name</label>
-    <input id="garage_name" name="garage_name" value="{{ garage_name }}" autocomplete="off">
+  {% if not configured %}
+  <div class="card" id="pushover-setup-intro">
+    <div class="hint">Pushover has not been set up for this garage.</div>
+    <button type="button" id="pushover-setup-button" aria-controls="pushover-setup-form" aria-expanded="false">Set Up Pushover</button>
+  </div>
+  {% endif %}
 
-    <label for="sender_email">Sender Email</label>
-    <input id="sender_email" name="sender_email" value="{{ sender_email }}" inputmode="email" autocomplete="username">
-
-    <label for="sender_app_password">Sender App Password</label>
-    <input id="sender_app_password" name="sender_app_password" value="{{ sender_app_password }}" type="password" autocomplete="current-password">
-    <div class="hint">Use your Gmail app password, not your regular Gmail password.</div>
-
-    <label for="text_to">Text Recipients</label>
-    <input id="text_to" name="text_to" value="{{ text_to }}" autocomplete="off">
-    <div class="hint">Separate multiple recipients with commas.</div>
-
-    <label for="smtp_server">SMTP Server</label>
-    <input id="smtp_server" name="smtp_server" value="{{ smtp_server }}" autocomplete="off">
-
-    <label for="smtp_port">SMTP Port</label>
-    <input id="smtp_port" name="smtp_port" value="{{ smtp_port }}" inputmode="numeric" autocomplete="off">
-
+  <form method="POST" class="card" id="pushover-setup-form" {% if not configured and not error %}hidden{% endif %}>
+    <div class="hint">Garage: {{ garage_name }}</div>
+    {% if not configured %}
+    <div class="hint">Sign in to <a href="https://pushover.net/" target="_blank" rel="noopener noreferrer">Pushover</a>, create an application for this garage, and copy its Application API Token. Your User Key is on your Pushover dashboard or in the Android app settings. Save both keys, then send a test.</div>
+    {% endif %}
+    <div class="hint">{{ 'Pushover keys saved' if configured else 'Enter your Pushover keys to enable alerts' }}. Saved keys are not displayed.</div>
+    <label for="pushover_app_token">Pushover Application API Token</label>
+    <input id="pushover_app_token" name="pushover_app_token" type="password" autocomplete="new-password" placeholder="{{ 'Leave blank to keep saved token' if configured else 'Application token' }}">
+    <label for="pushover_user_key">Pushover User Key</label>
+    <input id="pushover_user_key" name="pushover_user_key" type="password" autocomplete="new-password" placeholder="{{ 'Leave blank to keep saved key' if configured else 'Your user key' }}">
     <div class="button-row">
       <button type="submit" name="action" value="save">Save</button>
-      <button class="test-button" type="submit" name="action" value="test">Save + Test</button>
+      <button class="test-button" type="submit" name="action" value="test" formnovalidate>Send Test Notification</button>
     </div>
   </form>
+
+  <script>
+    const setupButton = document.getElementById("pushover-setup-button");
+    if (setupButton) {
+      setupButton.addEventListener("click", function () {
+        const setupForm = document.getElementById("pushover-setup-form");
+        setupForm.hidden = false;
+        setupButton.setAttribute("aria-expanded", "true");
+        document.getElementById("pushover_app_token").focus();
+      });
+    }
+  </script>
 
   <div class="nav-links">
     <a href="/setup">Door Setup</a>

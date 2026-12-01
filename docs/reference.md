@@ -25,7 +25,7 @@ The Pi's Open, Close, Vent, and Light command GPIOs idle high and pulse low for 
 | `garage.service` | Launches the Flask app, UART reader, fan control, and automation in one process. |
 | `network-watchdog.service` | Optional network monitor. Checks every 60 seconds and can cycle Wi-Fi or reboot the Pi after repeated failures. |
 | `garage-wifi-roam.timer` | Optional six-hour timer that invokes the Wi-Fi roaming check. It requires NetworkManager and a configured preferred access point. See [installation](installation.md#local-settings-and-optional-networking) before adapting it. |
-| `vent_config.json`, `notify_config.json`, `diagnostics_config.json` | Local settings. Back these up privately when moving to another Pi. |
+| `vent_config.json`, `pushover_config.json`, `diagnostics_config.json` | Local settings. Back these up privately when moving to another Pi. |
 | `position.json`, `vent_status.json`, `temperature.json`, `pico_status.json` | Runtime telemetry and health. |
 | `pico_settings_status.json`, `pico_update_status.json` | Calibration acknowledgement and firmware transfer result. |
 | `app.log`, `status.log`, `auto_close.log`, `button_log.txt` | Web app, serial reader, scheduled close, and optional command source logs. |

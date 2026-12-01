@@ -53,7 +53,7 @@ The browser tab icon is a separate file at `static/icons/garage.png`. Replace th
 
 Verify the Pi's time zone with `timedatectl`. Keep the opener's manufacturer-provided obstruction detection and reversal protection in service and follow its instructions for testing those protections before enabling scheduled movement. See the [CPSC garage door operator guidance](https://www.cpsc.gov/s3fs-public/FinalRuleAmendSafetyStandardAutomaticResidentialGarageDoorOperators.pdf).
 
-The **Notifications** page stores its SMTP settings on the Pi. Treat the notification settings file as private because it can contain an app password.
+On **Automation Setup**, enable or disable automatic notifications and select Auto Close and Auto Vent alerts separately. The **Notifications** page guides Pushover setup, saves an Application API Token and User Key, and has a Send Test button that works even with automatic alerts disabled. The keys remain on the Pi in `pushover_config.json` and are never displayed on the page. Keep that file private. An Auto Close alert reports the close request, not proof that the door reached closed; Auto Vent alerts follow a sent vent command.
 
 ## Diagnostics and event logging
 
