@@ -32,6 +32,46 @@
         min-height: 40px;
       }
     }
+
+    {% if door_art_url %}
+    /* Door artwork (Pink Panther / Squidward ...) travels with the five-panel door.
+       Counter-flip the art because the position animation flips #doorFill. */
+    #doorFill { position: relative; overflow: hidden; }
+    #doorFill .panther-door-art {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: url("{{ door_art_url }}") center center / cover no-repeat;
+      transform: scaleY(-1);
+      pointer-events: none;
+      z-index: 1;
+    }
+    /* Raised-panel texture on top of the picture.
+       static/panel_overlay.png is mostly transparent: dark shadow edges and
+       light highlights only, so the artwork shows through the panel centres.
+       Tune strength with opacity (1 = full, .6 = subtle). */
+    #doorFill > .door-panel {
+      position: relative;
+      z-index: 2;
+      background: url("/static/panel_overlay.png?v=2") center / 100% 100% no-repeat !important;
+      opacity: 1;
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), inset 0 -3px 3px rgba(0, 0, 0, .35) !important;
+      border-bottom: 2px solid rgba(20, 45, 75, .65) !important;
+      box-sizing: border-box;
+    }
+    #doorFill > .door-panel:last-child { border-bottom: 0 !important; }
+    {% endif %}
+
+    /* Open / Close / Vent turn into a red STOP button while that move runs. */
+    .command-button.stop-mode {
+      background: #c62828 !important;
+      color: #fff !important;
+      border-color: #8e0000 !important;
+      font-weight: 700;
+      letter-spacing: .5px;
+    }
+    .command-button.stop-mode.stopping { opacity: .75; }
   </style>
 </head>
 
@@ -51,6 +91,7 @@
   <div class="door">
     <img src="{{ url_for('static', filename='garage.png') }}" class="garage-image" alt="Garage Interior">
     <div class="door-fill" id="doorFill">
+      {% if door_art_url %}<div class="panther-door-art" aria-hidden="true"></div>{% endif %}
       <div class="door-panel"></div>
       <div class="door-panel"></div>
       <div class="door-panel"></div>
@@ -163,7 +204,7 @@
 
   function sendCommand(cmd) {
     const now = Date.now();
-    if (commandBusy || (now - lastCommandAt) < 750) return;
+    if (commandBusy || (now - lastCommandAt) < 750) return false;
 
     commandBusy = true;
     lastCommandAt = now;
@@ -193,6 +234,77 @@
         setCommandButtonsDisabled(false);
       }, 750);
     });
+    return true;
+  }
+
+  // ---------------------------------------------------------------
+  // Open / Close / Vent become a red STOP button while that move runs.
+  // Light and Auto Vent are never affected.
+  // The Pico reports the running move (/motion_status); right after a web
+  // press the button switches immediately and waits up to 6 s for the Pico
+  // to confirm. Wall-panel presses are shown the same way.
+  // ---------------------------------------------------------------
+  const MOTION_COMMANDS = ['open', 'close', 'vent'];
+  let motionActive = null;      // move the Pico says is running
+  let motionPhase = 'idle';     // 'moving' | 'stopping' | 'idle'
+  let optimisticMotion = null;  // set right after a web press
+  let optimisticSince = 0;
+  let stopPressedAt = 0;
+
+  function renderMotionButtons() {
+    const now = Date.now();
+    if (optimisticMotion && now - optimisticSince > 6000) optimisticMotion = null;
+    const active = motionActive || optimisticMotion;
+    const stopping = motionPhase === 'stopping' || (stopPressedAt && now - stopPressedAt < 4000);
+    document.querySelectorAll('.command-button[data-command]').forEach(button => {
+      const cmd = button.dataset.command;
+      if (!MOTION_COMMANDS.includes(cmd)) return;
+      if (!button.dataset.label) button.dataset.label = button.textContent.trim();
+      const stopMode = cmd === active;
+      button.classList.toggle('stop-mode', stopMode);
+      button.classList.toggle('stopping', stopMode && stopping);
+      button.textContent = stopMode ? (stopping ? 'STOPPING...' : 'STOP') : button.dataset.label;
+      button.setAttribute('aria-label', stopMode ? 'Stop the door' : button.dataset.label);
+    });
+  }
+
+  function updateMotionStatus() {
+    return fetchNoStore('/motion_status')
+      .then(response => response.json())
+      .then(data => {
+        const active = MOTION_COMMANDS.includes(data.active) ? data.active : null;
+        if (active) {
+          optimisticMotion = null;             // Pico confirmed the move
+        } else if (optimisticMotion && data.result && data.age_s !== null &&
+                   Date.now() - data.age_s * 1000 > optimisticSince) {
+          optimisticMotion = null;             // move already finished (or was already there)
+        }
+        if (!active) stopPressedAt = 0;
+        motionActive = active;
+        motionPhase = data.phase || 'idle';
+        renderMotionButtons();
+      })
+      .catch(() => {});
+  }
+
+  function onCommandButton(button) {
+    const cmd = button.dataset.command;
+    if (!cmd) return;
+    if (MOTION_COMMANDS.includes(cmd) && button.classList.contains('stop-mode')) {
+      if (button.classList.contains('stopping')) return;   // already stopping
+      if (sendCommand('stop')) {
+        stopPressedAt = Date.now();
+        optimisticMotion = null;
+        renderMotionButtons();
+      }
+      return;
+    }
+    if (sendCommand(cmd) && MOTION_COMMANDS.includes(cmd)) {
+      optimisticMotion = cmd;
+      optimisticSince = Date.now();
+      stopPressedAt = 0;
+      renderMotionButtons();
+    }
   }
 
   function renderAutoVentButton() {
@@ -514,11 +626,11 @@ function updateSystemStatus() {
   })();
 
   document.querySelectorAll('.command-button[data-command]').forEach(button => {
-    button.addEventListener('click', () => {
-      const cmd = button.dataset.command;
-      if (cmd) sendCommand(cmd);
-    });
+    button.addEventListener('click', () => onCommandButton(button));
   });
+  updateMotionStatus();
+  setInterval(updateMotionStatus, 500);
+  setInterval(renderMotionButtons, 1000);
 
   const autoVentButton = document.getElementById('autoVentButton');
   if (autoVentButton) autoVentButton.addEventListener('click', toggleAutoVent);

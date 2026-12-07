@@ -8,6 +8,7 @@ import base64
 import logging
 import threading
 import uuid
+import queue
 from collections import deque
 from logging.handlers import RotatingFileHandler
 from datetime import datetime
@@ -61,6 +62,23 @@ VENT_CFG_FILE = os.path.join(BASE_DIR, "vent_config.json")
 
 # Optional status file (handy for UI)
 PICO_STATUS_FILE = os.path.join(BASE_DIR, "pico_status.json")
+
+# Motion status from the Pico (1.0.27+): which of open/close/vent is running.
+MOTION_FILE = os.path.join(BASE_DIR, "motion_status.json")
+
+# Commands the web app wants sent to the Pico over UART (currently only "stop").
+# app.py runs serial_loop() in-process, so it can queue directly.
+_pico_command_queue = queue.Queue()
+ALLOWED_UART_COMMANDS = {"stop"}
+
+
+def queue_pico_command(cmd):
+    """Queue a UART command for the Pico. Returns True when accepted."""
+    cmd = str(cmd or "").strip().lower()
+    if cmd not in ALLOWED_UART_COMMANDS:
+        return False
+    _pico_command_queue.put((cmd, time.monotonic()))
+    return True
 
 # Outbox file written by app.py on Setup Save
 OUTBOX_FILE = os.path.join(BASE_DIR, "pico_outbox.json")
@@ -838,6 +856,8 @@ def handle_json(msg):
         log_event(event)
 
         if event.lower() == "pico_boot":
+            write_json(MOTION_FILE, {"active": None, "phase": "idle", "result": "pico_boot",
+                                     "updated": now, "updated_epoch": time.time()})
             reset_diagnostics_sync()
             reset_settings_sync()
             _capture_close()
@@ -875,6 +895,20 @@ def handle_json(msg):
     if "dbg" in msg:
         save_pico_diagnostic(msg.get("dbg"))
         return
+
+    if "motion" in msg:
+        active = str(msg.get("motion") or "").strip().lower() or None
+        if active not in (None, "open", "close", "vent"):
+            active = None
+        write_json(MOTION_FILE, {
+            "active": active,
+            "phase": str(msg.get("motion_phase", "moving" if active else "idle")),
+            "result": msg.get("motion_result"),
+            "updated": now,
+            "updated_epoch": time.time(),
+        })
+        if msg.get("motion_result"):
+            log(f"PICO MOTION: {msg.get('motion_phase')} result={msg.get('motion_result')}")
 
     if "position_percent" in msg:
         try:
@@ -942,6 +976,23 @@ def handle_line(line):
             return
 
 
+def send_queued_pico_commands(ser):
+    """Send queued web commands (e.g. STOP). Stale requests (>5 s) are dropped."""
+    while True:
+        try:
+            cmd, queued_at = _pico_command_queue.get_nowait()
+        except queue.Empty:
+            return
+        if time.monotonic() - queued_at > 5.0:
+            log(f"Dropped stale Pico command: {cmd}")
+            continue
+        try:
+            ser.write((json.dumps({"cmd": cmd}) + "\n").encode("utf-8"))
+            log(f"UART -> Pico: {cmd}")
+        except Exception as e:
+            log(f"UART command send failed ({cmd}): {e}")
+
+
 def serial_loop():
     global _serial_partial
     log("Starting serial reader")
@@ -966,6 +1017,10 @@ def serial_loop():
                 if raw:
                     consume_serial_bytes(raw)
 
+                # Web STOP etc.: send promptly, never in the middle of a partial line.
+                if not _serial_partial:
+                    send_queued_pico_commands(ser)
+
                 now = time.monotonic()
                 if (now - last_housekeeping) >= 1.0:
                     last_housekeeping = now
@@ -989,6 +1044,7 @@ def serial_loop():
 
         except serial.SerialException as e:
             log(f"UART error: {e}")
+            time.sleep(2)  # avoid a 100% CPU / log-flooding retry loop
         except Exception as e:
             log(f"Non-UART error: {e}")
             for _ in range(2):

@@ -20,7 +20,7 @@ Use **Door Setup → Pico Firmware Update** on an already bootstrapped controlle
 3. Select **Install Update** when the page offers it. Watch the transfer status and let the Pico reboot.
 4. Confirm the Pico is online again, refresh its version, and check that calibration is confirmed before normal use.
 
-The dashboard compares only the three numeric version components. For example, the pinned manifest and firmware identify themselves with different suffixes but both compare as `1.0.26`. When releasing new code, increment the numeric version in both places. The dashboard fetches only `main.py` and its manifest. Install missing support modules separately over USB.
+The dashboard compares only the three numeric version components. For example, a manifest and firmware with different suffixes can still compare as `1.0.28`. When releasing new code, increment the numeric version in both places. The dashboard fetches only `main.py` and its manifest. Install missing support modules separately over USB.
 
 ## Pi-side commands
 
@@ -38,3 +38,5 @@ Run as the normal dashboard user from `/home/pi/garage`. The running dashboard o
 The Pi sends `update_start`, waits for `ready`, sends base64-encoded chunks with sequential acknowledgements, then sends `update_end`. The Pico checks the expected byte count and a 32-bit additive checksum, stages the payload as `main.py.new`, keeps the prior program as `main.py.bak` when the rename succeeds, and soft-resets after acknowledging success. The checksum checks transfer consistency. It provides no signature verification.
 
 If the transfer stalls, read `pico_update_status.json` and `status.log` on the Pi and check UART health before retrying. If the Pico fails to boot after the transfer, use USB with the opener disconnected and restore a known-good `main.py` and its required modules. If accessible, inspect the Pico's `main.py.bak` before using it as the restore copy. Files under `pico_backups/` on the Pi are previous Pi-side downloads.
+
+The bundled `pico/main.py` and `pico/version.json` are the truck controller's 1.0.28 firmware snapshot. The dashboard's **Check GitHub** button reads the separate `ota_garage_door_opener` repository; updating this repository alone does not publish an OTA release.

@@ -31,7 +31,7 @@ def feed_watchdog():
 # ----------------------------
 # Firmware version / UART updater
 # ----------------------------
-FW_VERSION = "1.0.26-COMBINED-VERIFIED"
+FW_VERSION = "1.0.28-PI-PWR-BUTTON-GUARD"
 UPDATE_MODE = False
 _update_expected_size = 0
 _update_expected_checksum = ""
@@ -345,6 +345,11 @@ hb_miss_count = 0
 PI_BOOT_GRACE_MS = 180000       # ignore watchdog checks for 3 minutes after power on
 PI_RESET_COOLDOWN_MS = 300000   # don't reset again within 5 minutes
 PI_POWER_OFF_MS = 2500          # cut power for 2.5s
+# OPEN/CLOSE/VENT/LIGHT share their lines with the Pi Zero through diodes
+# (V12 board D1-D4). While the Pi is unpowered those lines can sag, so they
+# are ignored from power-off until this long after power is restored.
+# STOP is not shared with the Pi and is never blocked.
+PI_PWR_BUTTON_GUARD_MS = 3000
 
 _last_hb_ms = utime.ticks_ms()
 _last_net_ms = utime.ticks_ms()
@@ -360,6 +365,13 @@ abort_motion = False
 pending_command = None
 active_motion_command = None
 vent_status = 0
+# STOP support (1.0.27): a STOP request is honoured only while the Pico is
+# running a motion command, and the actual toggle pulse is sent only after the
+# LIDAR confirms the door is moving (see finish_user_stop()).
+stop_requested = False
+_stop_in_progress = False
+_motion_result = ""
+_last_motion_status_ms = 0
 
 
 # ----------------------------
@@ -410,6 +422,21 @@ def send_event(event):
             "event": event,
             "ms": utime.ticks_ms()
         }) + "\n")
+    except:
+        pass
+
+
+def send_motion_status(active=None, phase="idle", result=None):
+    """Tell the Zero which motion command (if any) is running.
+    {"motion": "open"|"close"|"vent"|"", "motion_phase": "moving"|"stopping"|"idle",
+     "motion_result": "done"|"stopped"|"already_there"|"fault_..."}"""
+    global _last_motion_status_ms
+    _last_motion_status_ms = utime.ticks_ms()
+    try:
+        payload = {"motion": active or "", "motion_phase": phase}
+        if result:
+            payload["motion_result"] = result
+        uart.write(ujson.dumps(payload) + "\n")
     except:
         pass
 
@@ -894,6 +921,48 @@ def light_turn_on_off():
     light_pulse()
 
 
+def request_user_stop(source):
+    """
+    STOP from the web app (UART) or the wall STOP button.
+
+    The opener uses ONE toggle line for START and STOP, so a STOP pulse while
+    the door is stationary would START it. Therefore:
+      * STOP is ignored unless the Pico itself is running a motion command.
+      * The toggle pulse is sent later by finish_user_stop(), which re-checks
+        with the LIDAR that the door is actually moving before pulsing.
+    """
+    global stop_requested, abort_motion, pending_command
+    if active_motion_command is None:
+        send_event(source + "_stop_ignored_idle")
+        return
+    if stop_requested or _stop_in_progress:
+        return
+    send_event(source + "_stop")
+    stop_requested = True
+    pending_command = None
+    abort_motion = True
+
+
+def finish_user_stop():
+    """Runs after start_move() returned because STOP was requested."""
+    global stop_requested, abort_motion, pending_command, _motion_result, _stop_in_progress
+    stop_requested = False
+    abort_motion = False
+    pending_command = None
+    _stop_in_progress = True
+    try:
+        send_motion_status(active_motion_command, "stopping")
+        stopped, _p = _stop_confirmed_motion("user_stop")
+        if stopped:
+            send_event("user_stop_confirmed")
+            _motion_result = "stopped"
+        else:
+            send_event("user_stop_unconfirmed")
+            _motion_result = "stop_unconfirmed"
+    finally:
+        _stop_in_progress = False
+
+
 def safe_motor(wait_for_done=True):
     """
     Start a non-blocking motor pulse.
@@ -1123,9 +1192,9 @@ def get_position(sample_count=3, delay=0.001, settle_ms=8):
 def handle_command(cmd):
     """
     Handles commands from the Pi Zero/web app.
-    Accepts: open, close, vent, light.
-    STOP is intentionally ignored because the opener uses the same toggle
-    line for START and STOP. A false STOP while stationary can open the door.
+    Accepts: open, close, vent, light, stop.
+    STOP only acts while the Pico is running a motion command; see
+    request_user_stop() for why a STOP while stationary is never sent.
     """
     global stop_command, abort_motion, pending_command
 
@@ -1145,7 +1214,7 @@ def handle_command(cmd):
         return
 
     if cmd == "stop":
-        send_event("app_stop_ignored")
+        request_user_stop("app")
         return
 
     elif cmd in ("open", "close", "vent"):
@@ -1441,8 +1510,10 @@ def _motion_service():
     service_pulses()
     check_uart()
     service_button_events()
-    if UPDATE_MODE or (pending_command is not None and pending_command != active_motion_command):
+    if UPDATE_MODE or stop_requested or (pending_command is not None and pending_command != active_motion_command):
         abort_motion = True
+    if active_motion_command and utime.ticks_diff(utime.ticks_ms(), _last_motion_status_ms) >= 1000:
+        send_motion_status(active_motion_command, "stopping" if (stop_requested or _stop_in_progress) else "moving")
     return not abort_motion
 
 
@@ -1528,6 +1599,8 @@ def _button_and_release(reason):
 
 
 def _motion_fault(reason):
+    global _motion_result
+    _motion_result = "fault_" + reason
     diag_record("motion_fault", reason)
     send_event("motion_fault_" + reason)
     # Unknown state never causes speculative toggle pulses.
@@ -1552,9 +1625,10 @@ def _stop_confirmed_motion(reason):
 
 
 def start_move(action):
-    global vent_status, abort_motion
+    global vent_status, abort_motion, _motion_result
     if not _settings_ready:
         send_event("motion_blocked_settings_not_ready")
+        _motion_result = "blocked_settings_not_ready"
         return
     abort_motion = False
     send_event("motion_" + action)
@@ -1565,9 +1639,11 @@ def start_move(action):
     target = DOOR_OPEN_IN if action == "open" else DOOR_CLOSED_IN if action == "close" else DOOR_VENT_IN
     if action == "vent" and state == "stationary" and abs(p-target) <= VENT_SETTLED_TOLERANCE_IN:
         update_settled_vent_status(p)
+        _motion_result = "already_there"
         return
     if action in ("open", "close") and state == "stationary" and _limit(p) == action:
         diag_record("target_already_reached", p)
+        _motion_result = "already_there"
         return
     desired = action if action != "vent" else ("close" if p < target else "open")
     vent_status = 0
@@ -1664,6 +1740,7 @@ BUTTON_OPEN_MASK = 0x01
 BUTTON_CLOSE_MASK = 0x02
 BUTTON_VENT_MASK = 0x04
 BUTTON_LIGHT_MASK = 0x08
+BUTTON_STOP_MASK = 0x10
 INPUT_MIN_LOW_MS = 40
 
 _irq_pending_mask = 0
@@ -1671,11 +1748,15 @@ _open_low_since_ms = 0
 _close_low_since_ms = 0
 _vent_low_since_ms = 0
 _light_low_since_ms = 0
+_stop_low_since_ms = 0
+_pi_pwr_guard_active = False
+_pi_pwr_guard_until_ms = 0
 _button_last_accept_ms = {
     "open": 0,
     "close": 0,
     "vent": 0,
     "light": 0,
+    "stop": 0,
 }
 
 
@@ -1688,6 +1769,8 @@ def _irq_open(pin):
     else:
         started = _open_low_since_ms
         _open_low_since_ms = 0
+        if _pi_pwr_guard_active:
+            return
         if started and utime.ticks_diff(now, started) >= INPUT_MIN_LOW_MS:
             _irq_pending_mask |= BUTTON_OPEN_MASK
 
@@ -1701,6 +1784,8 @@ def _irq_close(pin):
     else:
         started = _close_low_since_ms
         _close_low_since_ms = 0
+        if _pi_pwr_guard_active:
+            return
         if started and utime.ticks_diff(now, started) >= INPUT_MIN_LOW_MS:
             _irq_pending_mask |= BUTTON_CLOSE_MASK
 
@@ -1714,6 +1799,8 @@ def _irq_vent(pin):
     else:
         started = _vent_low_since_ms
         _vent_low_since_ms = 0
+        if _pi_pwr_guard_active:
+            return
         if started and utime.ticks_diff(now, started) >= INPUT_MIN_LOW_MS:
             _irq_pending_mask |= BUTTON_VENT_MASK
 
@@ -1727,8 +1814,23 @@ def _irq_light(pin):
     else:
         started = _light_low_since_ms
         _light_low_since_ms = 0
+        if _pi_pwr_guard_active:
+            return
         if started and utime.ticks_diff(now, started) >= INPUT_MIN_LOW_MS:
             _irq_pending_mask |= BUTTON_LIGHT_MASK
+
+
+def _irq_stop(pin):
+    global _irq_pending_mask, _stop_low_since_ms
+    now = utime.ticks_ms()
+    if pin.value() == 0:
+        if _stop_low_since_ms == 0:
+            _stop_low_since_ms = now
+    else:
+        started = _stop_low_since_ms
+        _stop_low_since_ms = 0
+        if started and utime.ticks_diff(now, started) >= INPUT_MIN_LOW_MS:
+            _irq_pending_mask |= BUTTON_STOP_MASK
 
 
 def _button_ready(name, now):
@@ -1737,6 +1839,36 @@ def _button_ready(name, now):
         return False
     _button_last_accept_ms[name] = now
     return True
+
+
+PI_SHARED_BUTTON_MASKS = (
+    BUTTON_OPEN_MASK | BUTTON_CLOSE_MASK | BUTTON_VENT_MASK | BUTTON_LIGHT_MASK
+)
+
+
+def start_pi_pwr_button_guard():
+    """Ignore Pi-shared button lines until end_pi_pwr_button_guard()."""
+    global _pi_pwr_guard_active, _pi_pwr_guard_until_ms
+    # Long placeholder; power_cycle_pi() sets the real end after power-on.
+    _pi_pwr_guard_until_ms = utime.ticks_add(
+        utime.ticks_ms(), PI_POWER_OFF_MS + PI_PWR_BUTTON_GUARD_MS + 1000
+    )
+    _pi_pwr_guard_active = True
+
+
+def end_pi_pwr_button_guard():
+    """Re-enable shared buttons, discarding LOW periods seen while guarded."""
+    global _pi_pwr_guard_active, _irq_pending_mask
+    global _open_low_since_ms, _close_low_since_ms
+    global _vent_low_since_ms, _light_low_since_ms
+    irq_state = machine.disable_irq()
+    _open_low_since_ms = 0
+    _close_low_since_ms = 0
+    _vent_low_since_ms = 0
+    _light_low_since_ms = 0
+    _irq_pending_mask &= ~PI_SHARED_BUTTON_MASKS
+    _pi_pwr_guard_active = False
+    machine.enable_irq(irq_state)
 
 
 def service_button_events():
@@ -1748,10 +1880,15 @@ def service_button_events():
     _irq_pending_mask = 0
     machine.enable_irq(irq_state)
 
+    now = utime.ticks_ms()
+    if _pi_pwr_guard_active:
+        mask &= ~PI_SHARED_BUTTON_MASKS
+        if utime.ticks_diff(now, _pi_pwr_guard_until_ms) >= 0:
+            end_pi_pwr_button_guard()
+
     if not mask:
         return
 
-    now = utime.ticks_ms()
     if utime.ticks_diff(now, _boot_ms) < BOOT_IGNORE_MS:
         return
 
@@ -1763,6 +1900,9 @@ def service_button_events():
         enqueue_command("vent")
     if (mask & BUTTON_LIGHT_MASK) and _button_ready("light", now):
         light_turn_on_off()
+    if (mask & BUTTON_STOP_MASK) and _button_ready("stop", now):
+        # Only acts while a Pico-run motion is active (request_user_stop).
+        request_user_stop("wall")
 
 
 # Retain the Pin objects for the life of the program.
@@ -1772,12 +1912,14 @@ close_input = Pin(CLOSE_PIN, Pin.IN, Pin.PULL_UP)
 vent_input = Pin(VENT_PIN, Pin.IN, Pin.PULL_UP)
 light_input = Pin(LIGHT_PIN, Pin.IN, Pin.PULL_UP)
 
-# STOP intentionally has no IRQ handler. It cannot trigger an opener pulse.
+# STOP (1.0.27): handled like the other buttons, but request_user_stop() only
+# acts during a Pico-run motion and the pulse is LIDAR-confirmed first.
 qualified_edges = Pin.IRQ_FALLING | Pin.IRQ_RISING
 open_input.irq(trigger=qualified_edges, handler=_irq_open)
 close_input.irq(trigger=qualified_edges, handler=_irq_close)
 vent_input.irq(trigger=qualified_edges, handler=_irq_vent)
 light_input.irq(trigger=qualified_edges, handler=_irq_light)
+stop_input.irq(trigger=qualified_edges, handler=_irq_stop)
 
 
 # ----------------------------
@@ -1785,10 +1927,14 @@ light_input.irq(trigger=qualified_edges, handler=_irq_light)
 # ----------------------------
 def power_cycle_pi(reason="no_hb"):
     global _last_pi_reset_ms, _last_pi_power_on_ms, _last_hb_ms, _last_net_ms
+    global _pi_pwr_guard_until_ms
 
     dbg("PI RESET: " + reason)
 
     _last_pi_reset_ms = utime.ticks_ms()
+
+    # Ignore OPEN/CLOSE/VENT/LIGHT while the Pi rail is off and settling.
+    start_pi_pwr_button_guard()
 
     # OFF
     pi_pwr.value(0)
@@ -1797,6 +1943,7 @@ def power_cycle_pi(reason="no_hb"):
     # ON
     pi_pwr.value(1)
     _last_pi_power_on_ms = utime.ticks_ms()
+    _pi_pwr_guard_until_ms = utime.ticks_add(_last_pi_power_on_ms, PI_PWR_BUTTON_GUARD_MS)
 
     # reset timers so we don't immediately reset again
     _last_hb_ms = utime.ticks_ms()
@@ -1878,12 +2025,22 @@ while True:
         cmd = pending_command
         pending_command = None
         active_motion_command = cmd
+        stop_requested = False
+        _motion_result = "done"
+        send_motion_status(cmd, "moving")
         diag_begin(cmd)
         try:
             start_move(cmd)
+            if stop_requested:
+                finish_user_stop()
         finally:
             diag_end()
+            stop_requested = False
             active_motion_command = None
+            send_motion_status(None, "idle", _motion_result)
+    elif utime.ticks_diff(utime.ticks_ms(), _last_motion_status_ms) >= 5000:
+        # Periodic idle status so the web page re-syncs after a lost message.
+        send_motion_status(None, "idle")
 
     # Position updates for HTML simulation and status.
     get_position(sample_count=2, delay=0.001, settle_ms=8)

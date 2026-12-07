@@ -13,7 +13,7 @@ Open `http://<pi-address>:5000/`. The door picture moves with the reported posit
 | Light | Pulse the separate opener light control. |
 | Auto Vent | Enable or disable the scheduled temperature-based feature. The settings and temperature threshold are on **Automation Setup**. |
 
-The bundled Pico firmware disables the external Stop input. Use the opener's own controls when commissioning the controller.
+With Pico firmware 1.0.28, the active Open, Close, or Vent button changes to STOP while that move runs. A STOP request is sent over UART; the Pico acts only during its own motion command and checks LIDAR movement before toggling the opener. The external STOP input follows the same guard. Keep the door in view when testing these controls. The motion display also reflects a move started from the wall panel.
 
 ## Setup and calibration
 
@@ -58,3 +58,7 @@ On **Automation Setup**, enable or disable automatic notifications and select Au
 ## Diagnostics and event logging
 
 **Diagnostics & Test Commands** gives you a ping test and a five-second fan test. **Enable Event Logging** in Door Setup writes command source labels, such as `WEB`, `API`, `AUTO_CLOSE`, and `AUTO_VENT`, to `button_log.txt`. The firmware page's diagnostics switch controls more detailed Pico diagnostic collection. See the [reference](reference.md) for files and commands.
+
+## Optional door panel artwork
+
+Place `door.png` or `door.jpg` in `/home/pi/garage/static/` to show an image on the moving door panels. The controller uses the local file, so each garage can have its own picture. Without a file, the panels remain plain. `panel_overlay.png` supplies the raised panel shading when artwork is present.

@@ -10,7 +10,7 @@ import re
 from datetime import datetime
 from gpiozero import OutputDevice
 
-from serial_reader import serial_loop
+from serial_reader import serial_loop, queue_pico_command
 from fan_control import fan_loop, request_fan_test, get_fan_test_status
 from wifi_manager import enable_hotspot
 import urllib.request
@@ -43,6 +43,7 @@ PICO_UPDATE_STATUS_FILE = p("pico_update_status.json")
 PICO_FW_STATUS_FILE = p("pico_fw_status.json")
 PICO_FW_REQUEST_FILE = p("pico_fw_request.json")
 PICO_GITHUB_STATUS_FILE = p("pico_github_status.json")
+MOTION_FILE = p("motion_status.json")
 GITHUB_UPDATE_SCRIPT = p("github_pico_update.py")
 
 # -------------------------------------------------
@@ -84,7 +85,9 @@ OPEN_PIN  = 17
 CLOSE_PIN = 27
 VENT_PIN  = 22
 LIGHT_PIN = 4
-STOP_PIN  = 5   # wire Pi BCM 5 to the Pico STOP input if you want web STOP
+# STOP is sent to the Pico over UART (serial_reader.queue_pico_command), not
+# on a GPIO, so the Pico can confirm the door is really moving before it
+# toggles the opener. BCM 5 is no longer driven.
 FAN_PIN   = 16  # handled by fan_control.py, but keep here as reference
 
 PULSE_TIME = .4  # seconds
@@ -95,7 +98,6 @@ _cmd = {
     "close": OutputDevice(CLOSE_PIN, initial_value=True),
     "vent":  OutputDevice(VENT_PIN,  initial_value=True),
     "light": OutputDevice(LIGHT_PIN, initial_value=True),
-    "stop":  OutputDevice(STOP_PIN,  initial_value=True),
 }
 
 def log(msg: str):
@@ -152,6 +154,8 @@ def log_button(source: str, action: str):
 
 
 def pulse(cmd: str) -> bool:
+    if cmd == "stop":
+        return queue_pico_command("stop")
     dev = _cmd.get(cmd)
     if not dev:
         return False
@@ -808,6 +812,26 @@ def run_github_check():
 # -------------------------------------------------
 # Main UI
 # -------------------------------------------------
+DOOR_ART_NAMES = ("door.png", "door.jpg")
+
+
+def find_door_art(cfg=None):
+    """
+    Artwork drawn on the door panels. Each Zero shows whatever picture is saved
+    as static/door.png (or static/door.jpg) - swap that file to change it.
+    static/garage.png stays the inside-the-garage picture shown when the door
+    opens. No door picture -> plain solid panels (never see-through).
+    A ?v=<file time> suffix makes a replaced picture show up without clearing
+    the browser cache.
+    """
+    static_dir = os.path.join(BASE_DIR, "static")
+    for name in DOOR_ART_NAMES:
+        path = os.path.join(static_dir, name)
+        if os.path.isfile(path):
+            return "/static/%s?v=%d" % (name, int(os.path.getmtime(path)))
+    return None
+
+
 @app.route("/")
 def index():
     cfg = read_vent_config()
@@ -823,6 +847,7 @@ def index():
         second_door_name=second_door_name,
         second_door_ip=second_door_ip,
         second_door_url=second_door_url,
+        door_art_url=find_door_art(cfg),
     )
 
 # -------------------------------------------------
@@ -835,6 +860,24 @@ def position():
 @app.route("/position_in")
 def position_in():
     return str(read_json(POSITION_FILE, {}).get("position_in", ""))
+
+@app.route("/motion_status")
+def motion_status():
+    """Which of open/close/vent the Pico is running, for the STOP button."""
+    data = read_json(MOTION_FILE, {})
+    active = data.get("active")
+    phase = data.get("phase", "idle")
+    try:
+        age = time.time() - float(data.get("updated_epoch", 0))
+    except (TypeError, ValueError):
+        age = 1e9
+    # The Pico repeats the status every 1 s while moving and every 5 s idle.
+    # If it goes quiet, do not keep showing STOP forever.
+    if active and age > 10:
+        active, phase = None, "unknown"
+    return jsonify({"active": active, "phase": phase, "result": data.get("result"),
+                    "age_s": round(age, 1) if age < 1e8 else None})
+
 
 @app.route("/vent_status")
 def vent_status():
