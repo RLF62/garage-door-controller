@@ -1,10 +1,23 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const state = { position: 100, destination: 100, motion: '', light: false, autoVent: true, fan: false, temperature: 78, humidity: 46, lastTick: performance.now(), fanTimer: null };
+  const defaults = { position: 100, destination: 100, motion: '', activeCommand: '', light: false, autoVent: true, fan: false, temperature: 78, humidity: 46, lastVentRequest: null };
+  const state = { ...defaults, lastTick: performance.now(), fanTimer: null };
   const label = (text) => { $('last-command').textContent = text; };
   const formatTime = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const ventPosition = () => Number($('vent-position').value);
+  const notificationsEnabled = () => $('notifications-enabled').checked;
+
+  function previewNotification(type, message) {
+    const allowed = type === 'close' ? $('notify-close').checked : $('notify-vent').checked;
+    if (notificationsEnabled() && allowed) $('notification-result').textContent = 'Notification preview: ' + message + ' (no Pushover message sent).';
+    else $('notification-result').textContent = 'Automatic notification skipped by the demo settings.';
+  }
+
+  function inVentWindow(time, start, stop) {
+    if (start === stop) return false;
+    return start < stop ? time >= start && time < stop : time >= start || time < stop;
+  }
 
   function render() {
     const p = Math.round(state.position);
@@ -22,24 +35,34 @@
     $('fan').textContent = state.fan ? 'RUNNING' : 'OFF';
     $('vent-readout').textContent = `${ventPosition()}% closed`;
     $('threshold-readout').textContent = `${$('threshold').value}°F`;
+    document.querySelectorAll('.commands [data-command]').forEach((button) => {
+      const active = button.dataset.command === state.activeCommand && !!state.motion;
+      button.textContent = active ? 'STOP' : button.dataset.command[0].toUpperCase() + button.dataset.command.slice(1);
+      button.classList.toggle('stop-mode', active);
+      button.setAttribute('aria-label', active ? 'Stop the door' : button.textContent);
+    });
   }
 
-  function move(destination, name) {
+  function move(destination, name, command) {
     if (state.motion) {
       state.destination = state.position;
       state.motion = '';
+      state.activeCommand = '';
       label(`Door stopped at ${Math.round(state.position)}% · ${formatTime()}`);
       render();
-      return;
+      return false;
     }
     state.destination = destination;
     if (Math.abs(state.position - destination) < 0.6) {
       label(`Door already ${name.toLowerCase()} · ${formatTime()}`);
-    } else {
-      state.motion = destination > state.position ? 'CLOSING' : 'OPENING';
-      label(`${name} requested · ${formatTime()}`);
+      render();
+      return false;
     }
+    state.motion = destination > state.position ? 'CLOSING' : 'OPENING';
+    state.activeCommand = command;
+    label(`${name} requested · ${formatTime()}`);
     render();
+    return true;
   }
 
   function tick(now) {
@@ -51,6 +74,7 @@
       if (Math.abs(delta) <= step) {
         state.position = state.destination;
         state.motion = '';
+        state.activeCommand = '';
         label(`Door ${state.position === 100 ? 'closed' : state.position === 0 ? 'open' : 'vented'} · ${formatTime()}`);
       } else state.position += Math.sign(delta) * step;
       render();
@@ -64,9 +88,7 @@
       state.light = !state.light;
       label(`Light ${state.light ? 'on' : 'off'} · ${formatTime()}`);
       render();
-      return;
-    }
-    move(command === 'open' ? 0 : command === 'close' ? 100 : ventPosition(), command.toUpperCase());
+    } else move(command === 'open' ? 0 : command === 'close' ? 100 : ventPosition(), command.toUpperCase(), command);
   }));
   $('auto-vent-button').addEventListener('click', () => {
     state.autoVent = !state.autoVent;
@@ -78,23 +100,33 @@
   $('threshold').addEventListener('input', render);
   $('try-hot').addEventListener('click', () => {
     state.temperature = Number($('threshold').value) + 2;
-    if (!state.autoVent) {
-      $('scenario-result').textContent = 'Hot day simulated. Auto Vent is off, so the door stays where it is.';
-    } else {
-      $('scenario-result').textContent = `Hot day simulated at ${state.temperature}°F. Auto Vent moves the door to ${ventPosition()}% closed.`;
-      state.motion = '';
-      move(ventPosition(), 'AUTO VENT');
-    }
+    const time = $('scenario-time').value;
+    const start = $('vent-start').value;
+    const stop = $('vent-stop').value;
+    let result;
+    if (!state.autoVent) result = 'Auto Vent is off.';
+    else if (!inVentWindow(time, start, stop)) result = `Time ${time} is outside the Auto Vent window (${start}–${stop}).`;
+    else if (state.position < 95) result = 'Door must be at least 95% closed before Auto Vent requests a move.';
+    else if (state.lastVentRequest !== null && Date.now() - state.lastVentRequest < 3600000) result = 'Auto Vent cooldown: one hour since the previous request.';
+    else if (state.motion) result = 'Wait for the current door move to finish.';
+    else if (move(ventPosition(), 'AUTO VENT', 'vent')) {
+      state.lastVentRequest = Date.now();
+      result = `At ${time} and ${state.temperature}°F, Auto Vent requested ${ventPosition()}% closed.`;
+      previewNotification('vent', 'Truck Garage Auto Vent requested');
+    } else result = 'Door is already at the vent position.';
+    $('scenario-result').textContent = result;
     render();
   });
   $('try-close').addEventListener('click', () => {
-    if (!$('auto-close-enabled').checked) {
-      $('scenario-result').textContent = 'The daily auto close is off. The door stays where it is.';
-    } else {
-      $('scenario-result').textContent = `Daily close simulated for ${$('auto-close-time').value}. The door is closing.`;
-      state.motion = '';
-      move(100, 'AUTO CLOSE');
-    }
+    let result;
+    if (!$('auto-close-enabled').checked) result = 'Daily Auto Close is off.';
+    else if (state.position >= 98) result = 'Door is already closed; no close request.';
+    else if (state.motion) result = 'Wait for the current door move to finish.';
+    else if (move(100, 'AUTO CLOSE', 'close')) {
+      result = `Auto Close requested at the configured time ${$('auto-close-time').value}.`;
+      previewNotification('close', 'Truck Garage Auto Close requested');
+    } else result = 'No close request was needed.';
+    $('scenario-result').textContent = result;
   });
   $('fan-test').addEventListener('click', () => {
     clearTimeout(state.fanTimer);
@@ -103,11 +135,18 @@
     render();
     state.fanTimer = setTimeout(() => { state.fan = false; $('scenario-result').textContent = 'CPU fan test complete.'; render(); }, 5000);
   });
+  $('test-notification').addEventListener('click', () => {
+    $('notification-result').textContent = 'Test notification preview: Truck Garage test (no Pushover message sent).';
+  });
   $('reset').addEventListener('click', () => {
     clearTimeout(state.fanTimer);
-    Object.assign(state, { position: 100, destination: 100, motion: '', light: false, autoVent: true, fan: false, temperature: 78, humidity: 46 });
-    $('vent-position').value = '86'; $('threshold').value = '100'; $('auto-close-enabled').checked = true; $('auto-close-time').value = '19:00';
+    Object.assign(state, defaults, { lastTick: performance.now(), fanTimer: null });
+    $('vent-position').value = '86'; $('threshold').value = '100';
+    $('auto-close-enabled').checked = true; $('auto-close-time').value = '19:00';
+    $('vent-start').value = '11:00'; $('vent-stop').value = '18:00'; $('scenario-time').value = '13:00';
+    $('notifications-enabled').checked = true; $('notify-close').checked = true; $('notify-vent').checked = true;
     $('scenario-result').textContent = 'Automation changes affect this demo only.';
+    $('notification-result').textContent = 'No notifications previewed.';
     label('Last command: none');
     render();
   });
